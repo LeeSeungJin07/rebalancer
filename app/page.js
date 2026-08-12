@@ -89,6 +89,12 @@ export default function HomePage() {
       router.push('/upgrade');
     }
   }
+
+  function promptLogin(message) {
+    if (confirm(message + '\n\n로그인 페이지로 이동할까요?')) {
+      router.push('/login');
+    }
+  }
   const [user, setUser] = useState(undefined);
   const [isPro, setIsPro] = useState(false);
   const [portfolios, setPortfolios] = useState([]); // [{id, name}]
@@ -337,6 +343,10 @@ export default function HomePage() {
   async function fetchPrice(key) {
     const h = holdings.find((x) => x.key === key);
     if (!h || !h.ticker.trim()) return;
+    if (!user) {
+      promptLogin('실시간 시세 조회는 로그인 후 이용할 수 있어요.');
+      return;
+    }
     if (!isPro) {
       promptUpgrade('실시간 시세 자동 조회는 Pro 전용 기능입니다.\n무료 플랜에서는 현재가를 직접 입력해주세요.');
       return;
@@ -385,6 +395,10 @@ export default function HomePage() {
     event.target.value = ''; // 같은 파일을 다시 선택해도 onChange가 또 발생하도록 초기화
     if (!file) return;
 
+    if (!user) {
+      promptLogin('CSV 업로드는 로그인 후 이용할 수 있어요.');
+      return;
+    }
     if (!isPro) {
       promptUpgrade('CSV 일괄 업로드는 Pro 전용 기능입니다.');
       return;
@@ -429,6 +443,13 @@ export default function HomePage() {
   async function calculate() {
     const r = calculateRebalancing(holdings, { newInvestment, threshold, minTradeAmount, exchangeRate, feeRate, sellTaxRate });
     setResult(r);
+
+    if (!user) {
+      // 로그인 안 한 상태에서도 계산 자체는 자유롭게 가능 — 저장만 못 하는 것뿐이라 조용히 안내만
+      setSaveStatus('로그인하면 이 결과가 자동으로 저장됩니다');
+      return;
+    }
+
     const pid = await saveToSupabase(); // 정산과 동시에 지금 입력 상태를 자동 저장
     if (pid) {
       const { error } = await supabase.from('portfolio_snapshots').insert({
@@ -450,7 +471,10 @@ export default function HomePage() {
   }
 
   async function saveToSupabase() {
-    if (!user) return;
+    if (!user) {
+      promptLogin('저장하려면 로그인이 필요합니다.');
+      return null;
+    }
     setSaving(true);
     setSaveStatus('저장 중...');
     try {
@@ -527,17 +551,6 @@ export default function HomePage() {
     );
   }
 
-  if (user === null) {
-    return (
-      <main className="min-h-screen flex flex-col items-center justify-center gap-4 bg-[#F1F3ED] px-4">
-        <p className={`${mono.className} text-sm text-[#5B6B72]`}>이 페이지를 보려면 로그인이 필요합니다.</p>
-        <Link href="/login" className="text-sm text-[#A6813C] underline underline-offset-2">
-          로그인 / 회원가입 하러 가기
-        </Link>
-      </main>
-    );
-  }
-
   const isSaveError = saveStatus.includes('실패');
 
   return (
@@ -547,36 +560,50 @@ export default function HomePage() {
         <div className="flex justify-between items-center border-b-2 border-[#1C2A33] pb-4 mb-8 flex-wrap gap-3">
           <h1 className={`${fraunces.className} text-3xl flex items-center gap-2`}>
             리밸런서
-            {isPro ? (
-              <span className={`${mono.className} text-[10px] tracking-wide px-2 py-0.5 rounded-full align-middle bg-[#A6813C] text-[#F1F3ED]`}>
-                PRO
-              </span>
-            ) : (
-              <Link
-                href="/upgrade"
-                className={`${mono.className} text-[10px] tracking-wide px-2 py-0.5 rounded-full align-middle bg-[#EDEEE8] text-[#5B6B72] hover:bg-[#A6813C] hover:text-[#F1F3ED] transition-colors`}
-              >
-                무료 플랜
-              </Link>
+            {user && (
+              isPro ? (
+                <span className={`${mono.className} text-[10px] tracking-wide px-2 py-0.5 rounded-full align-middle bg-[#A6813C] text-[#F1F3ED]`}>
+                  PRO
+                </span>
+              ) : (
+                <Link
+                  href="/upgrade"
+                  className={`${mono.className} text-[10px] tracking-wide px-2 py-0.5 rounded-full align-middle bg-[#EDEEE8] text-[#5B6B72] hover:bg-[#A6813C] hover:text-[#F1F3ED] transition-colors`}
+                >
+                  무료 플랜
+                </Link>
+              )
             )}
           </h1>
           <div className="flex items-center gap-4">
-            <Link
-              href="/overview"
-              className={`${mono.className} text-xs border border-[#A6813C] text-[#A6813C] rounded-sm px-3 py-1.5 hover:bg-[#A6813C] hover:text-[#F1F3ED] transition-colors`}
-            >
-              전체 보기 →
-            </Link>
-            <div className={`${mono.className} text-right text-[11px] text-[#5B6B72]`}>
-              <div>{user.email}</div>
-              <button onClick={handleSignOut} className="underline underline-offset-2 hover:text-[#1C2A33]">
-                로그아웃
-              </button>
-            </div>
+            {user && (
+              <Link
+                href="/overview"
+                className={`${mono.className} text-xs border border-[#A6813C] text-[#A6813C] rounded-sm px-3 py-1.5 hover:bg-[#A6813C] hover:text-[#F1F3ED] transition-colors`}
+              >
+                전체 보기 →
+              </Link>
+            )}
+            {user ? (
+              <div className={`${mono.className} text-right text-[11px] text-[#5B6B72]`}>
+                <div>{user.email}</div>
+                <button onClick={handleSignOut} className="underline underline-offset-2 hover:text-[#1C2A33]">
+                  로그아웃
+                </button>
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                className={`${mono.className} text-xs border border-[#9BA398] text-[#5B6B72] rounded-sm px-3 py-1.5 hover:border-[#1C2A33] hover:text-[#1C2A33] transition-colors`}
+              >
+                로그인
+              </Link>
+            )}
           </div>
         </div>
 
-        {/* 포트폴리오 선택 */}
+        {/* 포트폴리오 선택 — 계정이 있어야 의미가 있는 기능이라 로그인 안 했을 땐 숨김 */}
+        {user && (
         <section className="mb-8">
           <div className="flex items-center gap-3 mb-3">
             <span className={`${mono.className} text-[11px] tracking-wider uppercase text-[#A6813C] font-semibold`}>포트폴리오</span>
@@ -633,6 +660,13 @@ export default function HomePage() {
             </button>
           </div>
         </section>
+        )}
+
+        {!user && (
+          <p className={`${mono.className} text-[11px] text-[#5B6B72] -mt-4 mb-8`}>
+            <Link href="/login" className="text-[#A6813C] underline underline-offset-2">로그인</Link>하면 여러 포트폴리오를 저장하고 관리할 수 있어요.
+          </p>
+        )}
 
         {/* 보유 종목 */}
         <section className="mb-8">
